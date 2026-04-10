@@ -37,4 +37,63 @@ def debounce_speaker_ids(speaker_track_ids, min_hold_frames=15):
         >>> debounce_speaker_ids([None]*10 + [0]*50, min_hold_frames=15)
         [None]*10 + [0]*50  # None segments are untouched
     """
-    raise NotImplementedError("TODO: Implement this function — see docstring for spec")
+
+    # run length encode the speaker IDs
+    if not speaker_track_ids:
+        return []
+
+    runs = []
+    current_id = speaker_track_ids[0]
+    current_start = 0
+    current_length = 1
+
+    for i in range(1, len(speaker_track_ids)):
+        if speaker_track_ids[i] == current_id:
+            current_length += 1
+        else:
+            runs.append((current_id, current_start, current_length))
+            current_id = speaker_track_ids[i]
+            current_start = i
+            current_length = 1
+
+    runs.append((current_id, current_start, current_length))
+
+    # Identify stable runs and their nearest stable neighbors
+    debounced_runs = []
+
+    for i, (track_id, start, length) in enumerate(runs):
+        if track_id is None:
+            # No speaker detected, never modify these segments
+            debounced_runs.append((track_id, start, length))
+            continue
+
+        if length >= min_hold_frames:
+            # Stable run, keep as is
+            debounced_runs.append((track_id, start, length))
+            continue
+
+        # find previous stable run
+        prev_stable_id = None
+        for j in range(i - 1, -1, -1):
+            if runs[j][0] is not None and runs[j][2] >= min_hold_frames:
+                prev_stable_id = runs[j][0]
+                break
+
+        # find next stable run
+        next_stable_id = None
+        for j in range(i + 1, len(runs)):
+            if runs[j][0] is not None and runs[j][2] >= min_hold_frames:
+                next_stable_id = runs[j][0]
+                break
+
+        # Replace the short run with the nearest stable ID
+        replace_id = prev_stable_id if prev_stable_id is not None else next_stable_id if next_stable_id is not None else track_id
+        debounced_runs.append((replace_id, start, length))
+
+    # expand back to per-frame list
+    debounced_ids = [None] * len(speaker_track_ids)
+    for track_id, start, length in debounced_runs:
+        for i in range(start, start + length):
+            debounced_ids[i] = track_id
+
+    return debounced_ids
