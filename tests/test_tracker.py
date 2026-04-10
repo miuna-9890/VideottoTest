@@ -33,3 +33,26 @@ class TestTrackFaceCropBasics:
         assert compressed[0][0] == -1
         assert compressed[0][1] == -1
         assert compressed[0][2] == 3  # 3 no-face frames
+
+    def test_dead_zone_threshold_blocks_small_movements(self):
+        """Small movements within the dead zone should not change crop position."""
+        bboxes = [
+            (300, 160, 340, 200),
+            (301, 161, 341, 201),
+            (302, 162, 342, 202),
+        ]
+        compressed, scene_cuts = track_face_crop(bboxes, video_width=640, video_height=360)
+
+        # should remain one segment with the same crop position
+        assert len(compressed) == 1
+
+    def test_dead_zone_threshold_triggers_movement(self):
+        """Large movements outside the dead zone should trigger create new segment."""
+        bboxes = [
+            (300, 160, 340, 200),  # Initial face position
+            (350, 210, 390, 250),  # Large movement outside dead zone
+        ]
+        compressed, scene_cuts = track_face_crop(bboxes, video_width=640, video_height=360)
+
+        # should produce two segments due to movement
+        assert len(compressed) == 2
